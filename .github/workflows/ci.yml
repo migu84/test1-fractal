@@ -15,9 +15,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
+          # The runner loads infra.ts with Node's type stripping: 22.18 or later.
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run compile
-      - run: npm run lint
-      - run: npm audit --omit=dev --audit-level=high
+      # The SDK and its whole dependency tree, exactly as package-lock.json
+      # pins them. No install scripts run.
+      - run: npm ci --ignore-scripts
+      # Local checks only: the export, the structure, every offer against its
+      # component. No credentials and no network calls to Fractal Cloud.
+      - run: npx --no-install fractal-sdk validate infra.ts --offline
+      - run: npm audit --audit-level=high
