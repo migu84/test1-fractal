@@ -1,25 +1,14 @@
 {
   "name": "data-processing-platform",
   "version": "0.0.1",
-  "description": "Governed data processing platform on Azure (Databricks + ADLS Gen2), instantiated with the Fractal Cloud TypeScript SDK",
+  "description": "Governed data processing platform on Azure (Databricks + ADLS Gen2). The project is infra.ts; this file only locks the SDK version and its dependency tree.",
   "private": true,
   "license": "UNLICENSED",
+  "type": "module",
   "engines": {
-    "node": ">=22"
-  },
-  "scripts": {
-    "lint": "gts lint",
-    "clean": "gts clean",
-    "compile": "tsc",
-    "fix": "gts fix",
-    "deploy": "npm run compile && node build/src/azure.js"
+    "node": ">=22.18"
   },
   "dependencies": {
-    "@fractal_cloud/sdk": "^2.16.0"
-  },
-  "devDependencies": {
-    "@types/node": "^22.19.0",
-    "gts": "^7.0.0",
-    "typescript": "^5.9.0"
+    "@fractal_cloud/sdk": "3.1.0"
   }
 }
