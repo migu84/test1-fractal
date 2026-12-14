@@ -1,19 +1,29 @@
-name: Deploy data processing platform
+name: Deploy a sample
 
-# Manual by design: a deploy provisions real Azure resources.
+# Manual by design: a deploy provisions real cloud resources.
 #
 # Before the first run against an environment, create the GitHub environment
 # of the same name (Settings → Environments) with the secrets FRACTAL_CLIENT_ID
-# and FRACTAL_CLIENT_SECRET, plus any protection rules you want (required
-# reviewers for prod). GitHub creates a missing environment on first use with
+# and FRACTAL_CLIENT_SECRET, plus any protection rules you want (for example
+# required reviewers). GitHub creates a missing environment on first use with
 # no secrets and no protection, and the run then fails on missing credentials.
 on:
   workflow_dispatch:
     inputs:
+      sample:
+        description: Folder under samples/ to deploy (add a new sample here)
+        # aks-wiz-compliant is left out until the caas-k8s agent can serve it
+        # on AKS (see "Not deployable yet" in its README).
+        type: choice
+        options: [data-processing-platform]
+        default: data-processing-platform
       environment:
+        # A Live System's id does not include its environment, so the runner
+        # refuses to deploy an existing one to a second environment. List only
+        # environments the samples are written for.
         description: GitHub environment (holds the secrets) and Fractal environment name
         type: choice
-        options: [testenvironment1, dev, staging, prod]
+        options: [testenvironment1]
         default: testenvironment1
       mode:
         description: wait blocks until every component is Active; fire-and-forget returns after submitting
@@ -24,9 +34,9 @@ on:
 permissions:
   contents: read
 
-# One deploy per environment at a time; never cancel one mid-flight.
+# One deploy per sample and environment at a time; never cancel one mid-flight.
 concurrency:
-  group: deploy-${{ inputs.environment }}
+  group: deploy-${{ inputs.sample }}-${{ inputs.environment }}
   cancel-in-progress: false
 
 jobs:
@@ -34,6 +44,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: ${{ inputs.environment }}
+    env:
+      INFRA_FILE: samples/${{ inputs.sample }}/infra.ts
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,7 +58,7 @@ jobs:
       # install scripts run.
       - run: npm ci --ignore-scripts
       - name: Validate locally
-        run: npx --no-install fractal-sdk validate infra.ts --offline
+        run: npx --no-install fractal-sdk validate "$INFRA_FILE" --offline
       # Registers the blueprint, validates on the control plane (a blocking
       # issue stops here), submits, then streams each component's status.
       # --timeout stays under the job's 60 minutes so the runner reports which
@@ -58,7 +70,7 @@ jobs:
           ENVIRONMENT_NAME: ${{ inputs.environment }}
           DEPLOY_MODE: ${{ inputs.mode }}
         run: |
-          args=(deploy infra.ts --env "$ENVIRONMENT_NAME" --timeout 50)
+          args=(deploy "$INFRA_FILE" --env "$ENVIRONMENT_NAME" --timeout 50)
           if [ "$DEPLOY_MODE" = fire-and-forget ]; then
             args+=(--no-wait)
           fi

@@ -1,13 +1,22 @@
-// infra.ts — the governed data processing platform on Azure, in one file.
+// The governed data processing platform on Azure, in one file.
+//
+// From the repository root:
 //
 //   npm ci --ignore-scripts                                       # SDK, as locked
-//   npx --no-install fractal-sdk validate infra.ts --offline          # local checks, no account
-//   npx --no-install fractal-sdk plan infra.ts --env testenvironment1  # read-only diff
-//   npx --no-install fractal-sdk deploy infra.ts --env testenvironment1
+//   npx --no-install fractal-sdk validate samples/data-processing-platform/infra.ts --offline
+//   npx --no-install fractal-sdk plan     samples/data-processing-platform/infra.ts
+//   npx --no-install fractal-sdk deploy   samples/data-processing-platform/infra.ts
 //
-// Node.js 22.18+ runs this file as is, with no compile step. package.json only
-// pins the SDK version and package-lock.json its dependencies. Credentials come
-// from FRACTAL_CLIENT_ID and FRACTAL_CLIENT_SECRET in the environment.
+// Node.js 22.18+ runs this file as is, with no compile step. The root
+// package.json only pins the SDK version and package-lock.json its
+// dependencies. Credentials come from FRACTAL_CLIENT_ID and
+// FRACTAL_CLIENT_SECRET in the environment.
+//
+// The Live System deploys to the environment named below (testenvironment1).
+// Its id is its bounded context and name, not its environment, so the runner
+// refuses to deploy it to a second one; and the data lake id is a global
+// Azure storage account name. Deploying this sample elsewhere means a new
+// Live System name and a new lake id, not only a different --env.
 //
 // Before the first deploy, the environment's Azure agent must be on v8.47.0 or
 // later (run Update agent on the environment). The agent creates the Live
@@ -61,8 +70,9 @@ const fractal = createFractal({
     'scheduled ETL job, an ML experiment tracker, and a versioned data lake.',
   boundedContextId: {...owner, name: 'data-platform'},
   blueprint: bp => {
-    // The workspace the other BigData components live in; each declares
+    // The workspace the cluster, job and experiment live in; each declares
     // dependsOn(workspace), which places it there and orders provisioning.
+    // The data lake is a standalone storage account and needs no workspace.
     const workspace = bp.add(
       DistributedDataProcessing({
         id: 'analytics-workspace',

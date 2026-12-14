@@ -1,99 +1,64 @@
-# Data processing platform on Azure
+# Fractal Cloud samples
 
-A governed data processing platform, authored and deployed with the
+Ready-to-run Fractals and Live Systems, authored and deployed with the
 [Fractal Cloud TypeScript SDK](https://www.npmjs.com/package/@fractal_cloud/sdk).
-The whole project is one file, `infra.ts`.
+Each sample is one folder under `samples/` holding a single `infra.ts`: the
+blueprint and the deployment of one Live System.
 
-## Before the first deploy (moving from the `src/` version)
-
-The deploy workflow reads **new secret names**. Until they exist, deploys fail
-on missing credentials.
-
-1. **Create the secrets** `FRACTAL_CLIENT_ID` (the service account id) and
-   `FRACTAL_CLIENT_SECRET` (its secret). Both are **secrets** now. Before, the
-   id was the *variable* `SERVICE_ACCOUNT_ID` and the secret was
-   `SERVICE_ACCOUNT_SECRET`.
-2. **Remove** the old `SERVICE_ACCOUNT_ID`, `SERVICE_ACCOUNT_SECRET`, `OWNER_ID`
-   and `BC_NAME` once nothing else uses them: nothing here reads them any more.
-   The organization and bounded context are set in `infra.ts`.
-3. **Create the GitHub environment** for each environment you deploy to
-   (**Settings → Environments**, e.g. `testenvironment1`). Put the two secrets
-   on it, or on the repository, and add protection rules if you want them
-   (required reviewers for `prod`). GitHub creates a missing environment on
-   first use with no secrets and no protection, and that run fails.
-4. Locally, rename the two variables in your `.env` (see `.sample.env`).
-
-## What it provisions
-
-```
-DistributedDataProcessing (analytics-workspace)  Azure Databricks workspace (premium)
-  ├─ ComputeCluster (analytics-cluster)          Databricks cluster
-  ├─ DataProcessingJob (etl-job)                 Scheduled ETL job (needs the cluster)
-  └─ MlExperiment (fraud-model)                  MLflow experiment tracker
-Datalake (acmebigdatalake)                       ADLS Gen2 storage account
-```
+| Sample | Cloud | What it deploys |
+|---|---|---|
+| [`data-processing-platform`](samples/data-processing-platform/README.md) | Azure | Databricks workspace, cluster, scheduled ETL job, MLflow experiment, ADLS Gen2 data lake |
+| [`aks-wiz-compliant`](samples/aks-wiz-compliant/README.md) | Azure | AKS cluster (Standard tier, locked node pool, Entra ID with Azure RBAC) onboarded to Wiz: connector, admission controller (audit only), runtime sensor. **Not deployable yet**, see its README |
 
 ## Layout
 
 ```
-infra.ts           The blueprint (structure, guardrails, operations) and the
-                   Azure deployment (one offer per component), default-exported.
-                   The only file you edit.
-package.json       Pins @fractal_cloud/sdk to one exact version; no code
-package-lock.json  Locks the SDK's whole dependency tree
+samples/
+  <sample>/
+    infra.ts       The blueprint and its deployment, default-exported. The only
+                   file of a sample you edit.
+    README.md      What the sample provisions, its prerequisites, how to run it
+package.json       Pins @fractal_cloud/sdk (and TypeScript, for the type check) to one
+                   exact version for every sample; no code
+package-lock.json  Locks the whole dependency tree
+tsconfig.typecheck.json  Type check only (`npm run typecheck`); nothing is compiled.
+                   (tsconfig.json is the editor's, written by `npx fractal-sdk init`,
+                   and not committed.)
+.sample.env        Template for the service account credentials
 .github/workflows/
-  ci.yml           Locked install, offline validation, npm audit
-  deploy.yml       Manual deploy to a chosen environment
+  ci.yml           Locked install, type check and offline validation of every sample,
+                   npm audit
+  deploy.yml       Manual deploy of a chosen sample to a chosen environment
 ```
 
-Guardrails (max workers, auto-termination, retries) are locked in the
-blueprint. The application decides only names and the schedule, through the
-operations. The Azure offer mapping is the `select` map at the end of
-`infra.ts`.
+Nothing is compiled: Node.js 22.18+ runs each `infra.ts` as is. A `build/` or
+`dist/` folder is a leftover and is git-ignored.
 
-`acmebigdatalake` becomes an Azure storage account name, which is global across
-Azure, lowercase alphanumeric, 24 characters max. Change it in both places in
-`infra.ts` if it is taken.
-
-## Prerequisites
+## Setup
 
 1. Node.js 22.18 or later.
 2. A Fractal Cloud service account (client id + secret).
-3. A Fractal Cloud **environment** (`testenvironment1` by default), owned by
-   the organization set in `infra.ts` and already connected to an Azure
-   subscription. This repo deploys a Live System into an environment; it does
-   not create the environment.
-4. That environment's Azure agent on **v8.47.0 or later** (run *Update agent*
-   on the environment first). The agent creates the Live System's resource
-   group in its own region; this repo cannot set it. `region` in `infra.ts`
-   (`westeurope`) pins every component to the same region, so keep the two
-   equal.
+3. The locked install, the same one CI and the deploy workflow use:
 
-The ETL job runs a pinned public sample wheel (`ETL_JOB_WHEEL` in `infra.ts`)
-until you replace it with your own. Its schedule is a Quartz cron expression
-(seconds first, UTC): `0 0 9 ? * MON-FRI` is 09:00 UTC on weekdays.
+   ```bash
+   npm ci --ignore-scripts
+   cp .sample.env .env && chmod 600 .env       # fill in the two values
+   set -a && . ./.env && set +a
+   ```
 
-## Run locally
+| Variable | Required | Description |
+|---|---|---|
+| `FRACTAL_CLIENT_ID` | yes (not for `validate --offline`) | Service account id |
+| `FRACTAL_CLIENT_SECRET` | yes (not for `validate --offline`) | Service account secret |
 
-The locked path, the same one CI and the deploy workflow use: the SDK and every
-package below it come from `package-lock.json`.
+Then run a sample from the repository root:
 
 ```bash
-npm ci --ignore-scripts
-npx --no-install fractal-sdk validate infra.ts --offline     # no account needed
-
-cp .sample.env .env && chmod 600 .env                         # fill in the two values
-set -a && . ./.env && set +a
-
-npx --no-install fractal-sdk plan    infra.ts --env testenvironment1   # read-only
-npx --no-install fractal-sdk deploy  infra.ts --env testenvironment1 --timeout 60
-npx --no-install fractal-sdk destroy infra.ts --env testenvironment1 --yes
+npx --no-install fractal-sdk validate samples/<sample>/infra.ts --offline   # no account needed
+npx --no-install fractal-sdk plan     samples/<sample>/infra.ts             # read-only
+npx --no-install fractal-sdk deploy   samples/<sample>/infra.ts --timeout 60
+npx --no-install fractal-sdk destroy  samples/<sample>/infra.ts --yes
 ```
-
-For a quick try without installing, `npx -y @fractal_cloud/sdk@3.1.0 <command>`
-runs the same SDK version, but resolves its dependencies fresh on each run
-instead of from the lockfile. Prefer the locked path whenever credentials are
-in the environment.
 
 `deploy` registers the blueprint, validates on the control plane (a blocking
 issue stops it before anything is submitted), submits the Live System and
@@ -101,37 +66,65 @@ prints each component's status until all are Active. It exits 1 on a failed
 component, with its reason, or on timeout. `--no-wait` returns once submitted.
 `destroy` deletes the Live System; the blueprint stays registered.
 
-| Variable | Required | Description |
-|---|---|---|
-| `FRACTAL_CLIENT_ID` | yes (not for `validate --offline`) | Service account id |
-| `FRACTAL_CLIENT_SECRET` | yes (not for `validate --offline`) | Service account secret |
-
-The environment is the `--env` flag. The organization, bounded context
-(`data-platform`), Live System name and Azure region are set in `infra.ts`.
+Each sample names its organization, bounded context, Live System and
+environment in its `infra.ts`. `--env` overrides the environment of a **new**
+Live System only: a Live System's id does not include its environment, so the
+runner refuses to deploy an existing one to another. The runner also reads
+`FRACTAL_ENVIRONMENT` as the default for `--env`: if your shell exports it, a
+new Live System goes to that environment instead of the one the file names.
+Run `unset FRACTAL_ENVIRONMENT` unless you mean it.
 
 For editor autocomplete, run `npx --no-install fractal-sdk init`. It writes a
 `tsconfig.json` for the editor only (git-ignored); the runner does not read it.
 
 To move to a newer SDK, change the exact version in `package.json`, run
-`npm install --ignore-scripts`, and commit both files.
+`npm install --ignore-scripts`, validate every sample, and commit both files.
+
+## Adding a sample
+
+1. Create `samples/<name>/infra.ts`, default-exporting
+   `defineDeployment({fractal, liveSystem})` from
+   `@fractal_cloud/sdk/deployment`. Start from an existing sample.
+2. Give it its own Fractal id, bounded context and Live System name: two
+   samples sharing a Live System name in one bounded context would overwrite
+   each other. Import local files with their extension (`./network.ts`); Node
+   strips types only, so no `enum`, `namespace` or parameter properties.
+3. Add `samples/<name>/README.md` and a row in the table above.
+4. Add `<name>` to the `sample` options in `.github/workflows/deploy.yml`, and
+   its environment to the `environment` options if it is a new one.
+5. `npm run typecheck` and
+   `npx --no-install fractal-sdk validate samples/<name>/infra.ts --offline`.
+   CI type-checks and validates every `samples/*/infra.ts` on its own.
 
 ## GitHub Actions
 
 `ci.yml` runs on pull requests and pushes to `main`: a locked install
-(`npm ci --ignore-scripts`), offline validation and `npm audit --audit-level=high`.
-It uses no credentials.
+(`npm ci --ignore-scripts`), a type check of every sample (`npm run typecheck`:
+a type error or an unused import fails it), offline validation of every sample
+and `npm audit --audit-level=high`. It uses no credentials.
 
-`deploy.yml` is manual (**Actions → Deploy data processing platform → Run
-workflow**). Pick the environment and the mode. Deploys to the same environment
+`deploy.yml` is manual (**Actions → Deploy a sample → Run workflow**). Pick the
+sample, the environment and the mode. Deploys of one sample to one environment
 are serialized. It installs from the lockfile before any secret is in the
-environment; only the deploy step receives the credentials.
+environment; only the deploy step receives the credentials. The selected
+environment name is passed as `--env`, so each choice targets the Fractal
+environment of the same name.
 
 | Kind | Name | Value |
 |---|---|---|
 | Secret | `FRACTAL_CLIENT_ID` | Service account id |
 | Secret | `FRACTAL_CLIENT_SECRET` | Service account secret |
 
-Set them on the repository or on each GitHub environment (see
-[Before the first deploy](#before-the-first-deploy-moving-from-the-src-version)).
-The selected environment name is passed as `--env`, so each choice targets the
-Fractal environment of the same name.
+Create the **GitHub environment** for each environment you deploy to
+(**Settings → Environments**, e.g. `testenvironment1`) and put the two secrets
+on it or on the repository; add protection rules if you want them (for example
+required reviewers). GitHub creates a missing environment on first use with
+no secrets and no protection, and that run fails.
+
+### Moving from the `src/` version
+
+The workflows read new secret names. Before, the id was the *variable*
+`SERVICE_ACCOUNT_ID` and the secret was `SERVICE_ACCOUNT_SECRET`; both are now
+**secrets** named `FRACTAL_CLIENT_ID` and `FRACTAL_CLIENT_SECRET`. Remove the
+old `SERVICE_ACCOUNT_ID`, `SERVICE_ACCOUNT_SECRET`, `OWNER_ID` and `BC_NAME`
+once nothing else uses them, and rename the two variables in your local `.env`.

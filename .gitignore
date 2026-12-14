@@ -5,3 +5,9 @@ node_modules/
 # Written by `npx fractal-sdk init` for the editor; it holds an absolute path
 # on this machine.
 tsconfig.json
+
+# Build output. Nothing here is compiled: the runner loads each sample's
+# infra.ts directly. A build/ or dist/ is a leftover and must never be pushed.
+build/
+dist/
+*.tsbuildinfo
