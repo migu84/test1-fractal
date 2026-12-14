@@ -1,25 +1,20 @@
 {
-  "name": "data-processing-platform",
+  "name": "fractal-samples",
   "version": "0.0.1",
-  "description": "Governed data processing platform on Azure (Databricks + ADLS Gen2), instantiated with the Fractal Cloud TypeScript SDK",
+  "description": "Fractal Cloud samples: one Fractal and Live System per folder under samples/, each a single infra.ts. This file only locks the SDK version and its dependency tree, shared by every sample.",
   "private": true,
   "license": "UNLICENSED",
+  "type": "module",
   "engines": {
-    "node": ">=22"
-  },
-  "scripts": {
-    "lint": "gts lint",
-    "clean": "gts clean",
-    "compile": "tsc",
-    "fix": "gts fix",
-    "deploy": "npm run compile && node build/src/azure.js"
+    "node": ">=22.18"
   },
   "dependencies": {
-    "@fractal_cloud/sdk": "^2.16.0"
+    "@fractal_cloud/sdk": "3.1.0"
   },
   "devDependencies": {
-    "@types/node": "^22.19.0",
-    "gts": "^7.0.0",
-    "typescript": "^5.9.0"
+    "typescript": "7.0.2"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.typecheck.json"
   }
 }
