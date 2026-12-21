@@ -127,7 +127,7 @@ export default defineDeployment({
   fractal,
   liveSystem: fractal
     .specialize()
-    .withClusterName('analytics')
+    .withClusterName('analytics2')
     // 09:00 UTC, Monday to Friday. Databricks rejects the 5-field Unix form.
     .withJobSchedule('0 0 9 ? * MON-FRI')
     .withExperimentName('fraud')
