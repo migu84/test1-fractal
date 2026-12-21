@@ -12,10 +12,14 @@ on:
     inputs:
       sample:
         description: Folder under samples/ to deploy (add a new sample here)
-        # aks-wiz-compliant is left out until the caas-k8s agent can serve it
-        # on AKS (see "Not deployable yet" in its README).
+        # aks-wiz-compliant needs caas-k8s agent v2.5.0 or later on the
+        # environment: on AKS it resolves the Helm values' $envSecret
+        # references from Azure Key Vault. A run provisions a billed
+        # Standard-tier cluster, so the prerequisites in
+        # samples/aks-wiz-compliant/README.md must be in place on the target
+        # environment first.
         type: choice
-        options: [data-processing-platform]
+        options: [data-processing-platform, aks-wiz-compliant]
         default: data-processing-platform
       environment:
         # A Live System's id does not include its environment, so the runner

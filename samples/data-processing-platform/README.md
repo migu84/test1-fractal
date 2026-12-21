@@ -38,8 +38,9 @@ operations. The Azure offer mapping is the `select` map at the end of
    organization above and connected to an Azure subscription. This sample
    deploys a Live System into an environment; it does not create the
    environment.
-3. That environment's Azure agent on **v8.47.0 or later** (run *Update agent*
-   on the environment first). The agent creates the Live System's resource
+3. That environment's Azure agent on **v8.49.0 or later**, the version SDK
+   3.2.1 declares for these offers (run *Update agent* on the environment
+   first). The agent creates the Live System's resource
    group in its own region; this sample cannot set it. `region` in `infra.ts`
    (`westeurope`) pins every component to the same region, so keep the two
    equal.

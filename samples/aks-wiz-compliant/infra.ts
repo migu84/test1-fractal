@@ -6,13 +6,13 @@
 //   npx --no-install fractal-sdk validate samples/aks-wiz-compliant/infra.ts --offline
 //   npx --no-install fractal-sdk plan     samples/aks-wiz-compliant/infra.ts
 //
-// Do not deploy it yet. The Wiz credentials travel as environment-secret
-// references inside the Helm values, which the caas-k8s agent cannot serve on
-// AKS yet: released agents do not resolve references in Helm values, and the
-// upcoming fix reads environment secrets from AWS SSM only. A deploy today
-// creates the (billed) cluster, then installs Wiz with the references as
-// literal text, and its connector-creation job fails. See "Not deployable yet"
-// in the sample's README.
+// The Wiz credentials travel as environment-secret references inside the Helm
+// values. The caas-k8s agent resolves them before it installs the chart, at any
+// depth of the values and inside lists, and on AKS it reads them from its Key
+// Vault. That needs caas-k8s agent v2.5.0 or later (v2.6.1 recommended): an
+// older agent installs Wiz with the references as literal text, after it has
+// created the (billed) cluster. Check the agent version and the other
+// prerequisites in "Before you deploy" in the sample's README first.
 //
 // AKS only: the cluster's locked tier, node pool and Entra profile are AKS
 // parameters, so the `aks` component takes the Aks offer and no other.
@@ -41,6 +41,7 @@ import {
   createFractal,
   guardrail,
   secretRef,
+  type AksNodePool,
 } from '@fractal_cloud/sdk';
 import {defineDeployment} from '@fractal_cloud/sdk/deployment';
 
@@ -63,9 +64,24 @@ const region = 'westeurope';
 // Entra ID with Azure RBAC, and no Entra group is made cluster admin: the
 // Live System cannot turn either off.
 //
+// This list is the cluster's whole set of node pools. Once `nodePools` is
+// declared, the agent deletes every pool of the cluster that the list leaves
+// out, and it refuses to create a cluster without a `System` pool. The list is
+// locked, so adding or resizing a pool is a change to this file, never to the
+// Live System. Before pointing this file at a cluster that already runs, list
+// every pool it has (`az aks nodepool list -g <resource-group>
+// --cluster-name <cluster> -o table`) and declare each one by its current name,
+// agentPoolMode and machineType.
+//
+// The `satisfies` clauses make the compiler (`npm run typecheck`) refuse a pool
+// without `agentPoolMode`, a misspelled key and an unknown tier.
+// `fractal-sdk validate --offline` does not: it passes a pool that declares no
+// `agentPoolMode` and a `nodePools` key spelled wrong, which the agent then
+// refuses at deploy time.
+//
 // Everything else on the cluster (network ranges, outbound IPs) is the Live
-// System's to set. The AKS agent reads no Kubernetes version, so there is none
-// to lock.
+// System's to set. The AKS offer declares no Kubernetes version, so there is
+// none to lock.
 const AKS_CLUSTER = {
   managedClusterSkuTier: 'Standard',
   nodePools: [
@@ -78,12 +94,20 @@ const AKS_CLUSTER = {
       maxNodeCount: 4,
       autoscalingEnabled: true,
     },
-  ],
+  ] satisfies readonly AksNodePool[],
   azureActiveDirectoryProfile: {
     managed: true,
     enableAzureRbac: true,
     adminGroupObjectIDs: [],
   },
+} satisfies {
+  managedClusterSkuTier: 'Free' | 'Standard' | 'Premium';
+  nodePools: readonly AksNodePool[];
+  azureActiveDirectoryProfile: {
+    managed: boolean;
+    enableAzureRbac: boolean;
+    adminGroupObjectIDs: readonly string[];
+  };
 };
 
 // Environment secrets (short names), created on the Fractal environment before
@@ -213,8 +237,9 @@ const fractal = createFractal({
           helmVersion: WIZ_CHART.version,
           helmValues: WIZ_VALUES,
           // The environment secrets the component may read: exactly the ones
-          // its values reference. Released caas-k8s agents ignore this list on
-          // the Helm path; it takes effect with reference resolution there.
+          // its values reference. The caas-k8s agent (v2.5.0 or later) refuses,
+          // before it installs anything, a reference whose short name is not in
+          // this list.
           environmentSecretShortNames: Object.values(WIZ_SECRETS),
         },
       ),

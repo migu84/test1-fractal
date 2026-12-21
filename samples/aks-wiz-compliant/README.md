@@ -4,9 +4,10 @@ An AKS cluster with the Wiz Kubernetes integration (connector, admission
 controller, runtime sensor) installed on it and kept installed by Fractal. The
 whole sample is one file, [`infra.ts`](infra.ts).
 
-> **Not deployable yet.** This sample is validated by CI but left out of the
-> deploy workflow until the caas-k8s agent can serve it (see
-> [Not deployable yet](#not-deployable-yet)).
+> **Needs caas-k8s agent v2.5.0 or later (v2.6.1 recommended).** This sample is
+> validated by CI and left out of the deploy workflow; whether CI deploys it is
+> your decision. Read [Before you deploy](#before-you-deploy) and the
+> [Prerequisites](#prerequisites) first.
 
 ## What it provisions
 
@@ -34,9 +35,42 @@ operation nor the Live System's offer configuration can change it:
   chart set, the agent installs that chart and nothing else, so the Workload's
   other parameters have no effect.
 
+The node pool list is the cluster's whole set of pools: once `nodePools` is
+declared, the agent deletes every pool the list leaves out, and it refuses to
+create a cluster without a `System` pool. Because the list is locked, adding or
+resizing a pool is a change to `AKS_CLUSTER` in `infra.ts`, not to the Live
+System. If you point this sample at a cluster that already runs, first list its
+pools (`az aks nodepool list -g <resource-group> --cluster-name <cluster> -o
+table`) and declare every one by its current name, `agentPoolMode` and
+`machineType`. `npm run typecheck` refuses a pool without `agentPoolMode` or a
+misspelled key; `validate --offline` does not.
+
 The rest of the cluster (network ranges, outbound IPs) is the Live System's to
-set. The AKS agent reads no Kubernetes version parameter: AKS picks the
-version.
+set. The AKS offer declares no Kubernetes version parameter: AKS picks the
+version of a new cluster.
+
+## Cluster posture: what is set, what is not
+
+What Fractal can set on this cluster is what the Azure agent reads (v8.49.0, the
+agent version SDK 3.2.1 declares for the `Aks` offer). Which of these items a Wiz policy
+flags depends on the policies of your Wiz tenant; this table is the cluster's
+side.
+
+| Control | State | How |
+|---|---|---|
+| Private API server | On | The agent's default for a new cluster. The `Aks` offer has no setting to turn it off, so a Live System cannot, but `infra.ts` cannot lock it either |
+| Microsoft Entra ID sign-in, Azure RBAC for Kubernetes, no Entra group as cluster admin | On, locked | `azureActiveDirectoryProfile` in `AKS_CLUSTER` |
+| Kubernetes RBAC | On | Always, by the agent |
+| Network policy | On for a cluster created now (Azure CNI powered by Cilium) | The agent, at creation; not selectable. A cluster created before this was added keeps none |
+| Workload identity and OIDC issuer | On | The agent's default; not in the `Aks` offer |
+| Control-plane tier | Standard (uptime SLA), locked | `managedClusterSkuTier` |
+| System pool of 2 to 4 nodes, autoscaled | Locked | `nodePools` |
+| Node pool OS SKU, disk size, max pods, surge, drain time, `nodeTaints`, labels | Settable, not set here (agent defaults) | Add the AKS-only keys to the pool in `AKS_CLUSTER` |
+| Local Kubernetes accounts disabled | **Not set**: the agent has no parameter | Needs an agent change |
+| Microsoft Defender for Containers | **Not set**: no parameter. The Wiz sensor is the runtime layer here | Needs an agent change |
+| Cluster logging (Container Insights, diagnostic settings) | **Not set**: the agent can enable its monitoring add-on, but the `Aks` offer declares neither `addonProfiles` nor `externalWorkspaceResourceId`, and the sample has no Log Analytics workspace | Needs an offer change and a workspace |
+| Azure Policy add-on, auto-upgrade channel, Kubernetes version | **Not set**: no parameter in the `Aks` offer | Needs an agent change |
+| Host encryption, ephemeral OS disk | **Not set**: no node pool parameter | Needs an agent change |
 
 ## From the Wiz onboarding guide to this sample
 
@@ -102,57 +136,85 @@ component alone leaves them all in namespace `wiz`; if the cluster stays,
 remove them with `kubectl delete namespace wiz`. Destroying the whole Live
 System deletes the cluster with them.
 
-## Not deployable yet
+## Before you deploy
 
-Two gaps in the caas-k8s agent, which installs the chart:
+The Wiz credentials are environment-secret references inside the Helm values.
+The caas-k8s agent, which installs the chart, must resolve them, and that
+needs agent **v2.5.0 or later; v2.6.1 is recommended**. Two things changed in
+v2.5.0 for this sample:
 
-1. **No secret source on AKS.** Released agents pass Helm values to the chart
-   without resolving environment-secret references. The fix in progress
-   resolves them, but reads environment secrets from AWS SSM Parameter Store
-   only, so on AKS the component fails before installing. An Azure secret
-   source (e.g. Key Vault) is still to be decided and built.
-2. **An upgrade on every pass.** The agent decides to upgrade a release by
-   comparing a hash of the rendered chart. The admission controller generates
-   its webhook CA and certificate at render time, so the hash changes on every
-   pass: the agent would upgrade the release each time, rerunning the
-   connector-creation job against Wiz and rotating the webhook certificate.
-   The broker's random annotation is turned off here; the certificate needs a
-   fix in the agent (or cert-manager on the cluster, which Fractal no longer
-   offers).
+1. **Secrets in Helm values are resolved, on AKS from Key Vault.** Any value of
+   `helmValues`, at any depth and inside lists, may be
+   `{"$envSecret": "<shortName>"}`; the agent replaces it before the chart is
+   installed or upgraded. Every short name must be listed in
+   `environmentSecretShortNames` (`infra.ts` lists exactly the four), or the
+   agent refuses it before it reads or installs anything. On AKS the agent
+   reads each secret from the management environment's Key Vault
+   (`AZURE_KEY_VAULT_URL`), where the Azure agent stores it as `secret-<id>`,
+   with its own managed identity.
+2. **No upgrade on every pass.** The agent used to decide an upgrade from a hash
+   of the rendered chart, and the admission controller generates its webhook
+   certificate at render time, so every pass upgraded the release, rerunning
+   the connector-creation job against Wiz and rotating the certificate. It now
+   decides from the chart, the release, the values with the references
+   unresolved, and the versions of the secrets read, so an unchanged
+   Live System is left alone.
 
-Both are being handled in the caas-k8s repository. Until they ship, `plan`
-and offline validation work; `deploy` does not. A deploy with a released agent
-still creates the Standard-tier cluster, which is billed, then installs Wiz
-with the references as literal text (`map[$envSecret:wiz-client-id]`) in the
-API token and registry secrets: the connector-creation job fails and the
-sensor cannot pull its image. Destroy the Live System if that happens.
+v2.6.1 adds two safeguards: a resolved value is redacted from Helm errors in
+every form it takes once rendered, and a `$envSecret` map with any other key is
+refused.
+
+An agent older than v2.5.0 does neither. A deploy with one still creates the
+Standard-tier cluster, which is billed, then installs Wiz with the references as
+literal text (`map[$envSecret:wiz-client-id]`) in the API token and registry
+secrets: the connector-creation job fails and the sensor cannot pull its image.
+Destroy the Live System if that happens.
+
+On the first deploy the agent waits, and does not fail, while an environment
+secret does not exist yet or while its Key Vault grant is not in place; the
+component stays in progress and names the secret.
 
 ## Prerequisites
 
 1. The repository setup in the [root README](../../README.md).
 2. A Fractal Cloud **environment** `testenvironment1`, owned by the
    organization in `infra.ts`, connected to an Azure subscription, with the
-   Azure agent v8.47.0 or later (for AKS) and the caas-k8s agent (for the Helm
-   install; the version that can serve this sample is not released yet, see
-   above).
-3. The four environment secrets above.
-4. Quota for the node pool in the cluster's region: at full scale, 4 nodes of
+   Azure agent v8.49.0 or later (the version SDK 3.2.1 declares for the AKS
+   offer) and the caas-k8s agent (for the Helm install).
+3. The environment's caas-k8s agent on v2.6.1, or at least v2.5.0 (see
+   [Before you deploy](#before-you-deploy)), configured with
+   `AZURE_KEY_VAULT_URL`, the Key Vault of the management environment. If
+   `VAULT_ADDR` (HashiCorp Vault) is also set, the agent uses Vault and ignores
+   the Key Vault.
+4. The four environment secrets above, created on the environment.
+5. The caas-k8s agent's managed identity holding *Key Vault Secrets User* on
+   each of the four secrets in the Key Vault. The Azure agent grants it, once
+   the component lists the secret in `environmentSecretShortNames`; until the
+   grant is in place the deploy waits and names the missing grant. A Key Vault
+   firewall or private-endpoint rule, or a disabled secret, fails the component
+   instead, since no grant lifts it.
+6. The caas-k8s agent's `ARIA_CLIENT_ID` holding the environment's view scope:
+   the agent lists the environment's secrets (names and ids, never values) to
+   find each secret's Key Vault name, and a list the control plane refuses
+   holds the component, naming that scope.
+7. Quota for the node pool in the cluster's region: at full scale, 4 nodes of
    4 vCPUs, so 16 vCPUs of the *Standard DSv5 Family* (many subscriptions
    start at 10). The agent checks quota only for a VM size it picks itself,
    not for a declared one, so a short quota shows up as a failed scale-out.
-5. The cluster able to reach Wiz outbound (`*.wiz.io`, `wizio.azurecr.io`).
+8. The cluster able to reach Wiz outbound (`*.wiz.io`, `wizio.azurecr.io`).
 
 ## Run
 
 From the repository root:
 
 ```bash
+npm run typecheck
 npx --no-install fractal-sdk validate samples/aks-wiz-compliant/infra.ts --offline
 npx --no-install fractal-sdk plan     samples/aks-wiz-compliant/infra.ts
 ```
 
-`deploy` and `destroy` work the same way as for every sample, once the agent
-gaps above are closed.
+`deploy` and `destroy` work the same way as for every sample, once the
+prerequisites above are in place.
 
 ## Updating Wiz
 
