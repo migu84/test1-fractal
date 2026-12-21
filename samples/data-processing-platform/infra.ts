@@ -18,8 +18,9 @@
 // Azure storage account name. Deploying this sample elsewhere means a new
 // Live System name and a new lake id, not only a different --env.
 //
-// Before the first deploy, the environment's Azure agent must be on v8.47.0 or
-// later (run Update agent on the environment). The agent creates the Live
+// Before the first deploy, the environment's Azure agent must be on v8.49.0 or
+// later, the version SDK 3.2.1 declares for these offers (run Update agent on
+// the environment). The agent creates the Live
 // System's resource group in its own region; `region` below pins every
 // component to the same one, so keep the two equal.
 import {

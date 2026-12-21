@@ -8,7 +8,7 @@ blueprint and the deployment of one Live System.
 | Sample | Cloud | What it deploys |
 |---|---|---|
 | [`data-processing-platform`](samples/data-processing-platform/README.md) | Azure | Databricks workspace, cluster, scheduled ETL job, MLflow experiment, ADLS Gen2 data lake |
-| [`aks-wiz-compliant`](samples/aks-wiz-compliant/README.md) | Azure | AKS cluster (Standard tier, locked node pool, Entra ID with Azure RBAC) onboarded to Wiz: connector, admission controller (audit only), runtime sensor. **Not deployable yet**, see its README |
+| [`aks-wiz-compliant`](samples/aks-wiz-compliant/README.md) | Azure | AKS cluster (Standard tier, locked node pool, Entra ID with Azure RBAC) onboarded to Wiz: connector, admission controller (audit only), runtime sensor. Needs caas-k8s agent v2.5.0 or later to deploy, see its README |
 
 ## Layout
 
