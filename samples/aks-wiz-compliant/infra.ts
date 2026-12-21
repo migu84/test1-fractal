@@ -215,7 +215,7 @@ const fractal = createFractal({
   description:
     'An AKS cluster onboarded to Wiz: the Wiz connector, admission controller ' +
     'and runtime sensor, installed and kept installed by Fractal. AKS only.',
-  boundedContextId: {...owner, name: 'kubernetes-platform'},
+  boundedContextId: {...owner, name: 'test1'},
   blueprint: bp => {
     const cluster = bp.add(
       locked(
