@@ -5,8 +5,8 @@ controller, runtime sensor) installed on it and kept installed by Fractal. The
 whole sample is one file, [`infra.ts`](infra.ts).
 
 > **Needs caas-k8s agent v2.5.0 or later (v2.6.1 recommended).** This sample is
-> validated by CI and left out of the deploy workflow; whether CI deploys it is
-> your decision. Read [Before you deploy](#before-you-deploy) and the
+> validated by CI and listed in the deploy workflow; a run provisions a billed
+> cluster, so read [Before you deploy](#before-you-deploy) and the
 > [Prerequisites](#prerequisites) first.
 
 ## What it provisions
