@@ -69,7 +69,7 @@ const fractal = createFractal({
   description:
     'Governed data platform: a Spark workspace hosting a cluster, a ' +
     'scheduled ETL job, an ML experiment tracker, and a versioned data lake.',
-  boundedContextId: {...owner, name: 'data-platform'},
+  boundedContextId: {...owner, name: 'test1'},
   blueprint: bp => {
     // The workspace the cluster, job and experiment live in; each declares
     // dependsOn(workspace), which places it there and orders provisioning.
