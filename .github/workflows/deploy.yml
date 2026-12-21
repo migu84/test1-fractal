@@ -2,11 +2,9 @@ name: Deploy a sample
 
 # Manual by design: a deploy provisions real cloud resources.
 #
-# Before the first run against an environment, create the GitHub environment
-# of the same name (Settings → Environments) with the secrets FRACTAL_CLIENT_ID
-# and FRACTAL_CLIENT_SECRET, plus any protection rules you want (for example
-# required reviewers). GitHub creates a missing environment on first use with
-# no secrets and no protection, and the run then fails on missing credentials.
+# Credentials come from the repo-level secret SERVICE_ACCOUNT_SECRET and the
+# repo variable SERVICE_ACCOUNT_ID (Settings → Secrets and variables →
+# Actions). No GitHub environment is needed or used.
 on:
   workflow_dispatch:
     inputs:
@@ -25,7 +23,7 @@ on:
         # A Live System's id does not include its environment, so the runner
         # refuses to deploy an existing one to a second environment. List only
         # environments the samples are written for.
-        description: GitHub environment (holds the secrets) and Fractal environment name
+        description: Fractal environment name (passed to the SDK; not a GitHub environment)
         type: choice
         options: [testenvironment1]
         default: testenvironment1
@@ -47,7 +45,6 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: ${{ inputs.environment }}
     env:
       INFRA_FILE: samples/${{ inputs.sample }}/infra.ts
     steps:
@@ -69,8 +66,8 @@ jobs:
       # components are not Active before the job is killed.
       - name: Deploy
         env:
-          FRACTAL_CLIENT_ID: ${{ secrets.FRACTAL_CLIENT_ID }}
-          FRACTAL_CLIENT_SECRET: ${{ secrets.FRACTAL_CLIENT_SECRET }}
+          FRACTAL_CLIENT_ID: ${{ vars.SERVICE_ACCOUNT_ID }}
+          FRACTAL_CLIENT_SECRET: ${{ secrets.SERVICE_ACCOUNT_SECRET }}
           ENVIRONMENT_NAME: ${{ inputs.environment }}
           DEPLOY_MODE: ${{ inputs.mode }}
         run: |
