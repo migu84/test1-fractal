@@ -8,7 +8,7 @@ blueprint and the deployment of one Live System.
 | Sample | Cloud | What it deploys |
 |---|---|---|
 | [`data-processing-platform`](samples/data-processing-platform/README.md) | Azure | Databricks workspace, cluster, scheduled ETL job, MLflow experiment, ADLS Gen2 data lake |
-| [`aks-wiz-compliant`](samples/aks-wiz-compliant/README.md) | Azure | AKS cluster (Standard tier, locked node pool, Entra ID with Azure RBAC) onboarded to Wiz: connector, admission controller (audit only), runtime sensor. Needs caas-k8s agent v2.5.0 or later to deploy, see its README |
+| [`aks-wiz-compliant`](samples/aks-wiz-compliant/README.md) | Azure | AKS cluster (Standard tier, locked node pool, Entra ID with Azure RBAC) onboarded to Wiz: connector, admission controller (audit only), runtime sensor. **Does not work on AKS yet**: a deploy creates a billed cluster and then fails on the Wiz component. Needs a caas-k8s agent release with the fix, see its README |
 
 ## Layout
 
@@ -112,19 +112,17 @@ environment of the same name.
 
 | Kind | Name | Value |
 |---|---|---|
-| Secret | `FRACTAL_CLIENT_ID` | Service account id |
-| Secret | `FRACTAL_CLIENT_SECRET` | Service account secret |
+| Variable | `SERVICE_ACCOUNT_ID` | Service account id |
+| Secret | `SERVICE_ACCOUNT_SECRET` | Service account secret |
 
-Create the **GitHub environment** for each environment you deploy to
-(**Settings → Environments**, e.g. `testenvironment1`) and put the two secrets
-on it or on the repository; add protection rules if you want them (for example
-required reviewers). GitHub creates a missing environment on first use with
-no secrets and no protection, and that run fails.
+Set both on the repository (**Settings → Secrets and variables → Actions**).
+The deploy step passes them to the runner as `FRACTAL_CLIENT_ID` and
+`FRACTAL_CLIENT_SECRET`. No GitHub environment is needed or used.
 
 ### Moving from the `src/` version
 
-The workflows read new secret names. Before, the id was the *variable*
-`SERVICE_ACCOUNT_ID` and the secret was `SERVICE_ACCOUNT_SECRET`; both are now
-**secrets** named `FRACTAL_CLIENT_ID` and `FRACTAL_CLIENT_SECRET`. Remove the
-old `SERVICE_ACCOUNT_ID`, `SERVICE_ACCOUNT_SECRET`, `OWNER_ID` and `BC_NAME`
-once nothing else uses them, and rename the two variables in your local `.env`.
+The deploy workflow reads the same names as before: the *variable*
+`SERVICE_ACCOUNT_ID` and the secret `SERVICE_ACCOUNT_SECRET`; keep both. Remove
+the old `OWNER_ID` and `BC_NAME` once nothing else uses them, and rename the two
+variables in your local `.env` to `FRACTAL_CLIENT_ID` and
+`FRACTAL_CLIENT_SECRET`.
