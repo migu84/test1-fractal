@@ -4,10 +4,12 @@ An AKS cluster with the Wiz Kubernetes integration (connector, admission
 controller, runtime sensor) installed on it and kept installed by Fractal. The
 whole sample is one file, [`infra.ts`](infra.ts).
 
-> **Needs caas-k8s agent v2.5.0 or later (v2.6.1 recommended).** This sample is
-> validated by CI and listed in the deploy workflow; a run provisions a billed
-> cluster, so read [Before you deploy](#before-you-deploy) and the
-> [Prerequisites](#prerequisites) first.
+> **This sample does not work on AKS yet. Do not deploy it.** A deploy still
+> creates a billed cluster and then fails on the Wiz component
+> (`wiz-integration`). It needs a caas-k8s agent release that fixes how
+> environment secrets in Helm values are resolved on AKS. CI only validates the
+> sample offline. It is removed from the deploy workflow until the agent has the
+> fix; add it back then. Read [Before you deploy](#before-you-deploy) first.
 
 ## What it provisions
 
@@ -138,20 +140,32 @@ System deletes the cluster with them.
 
 ## Before you deploy
 
-The Wiz credentials are environment-secret references inside the Helm values.
-The caas-k8s agent, which installs the chart, must resolve them, and that
-needs agent **v2.5.0 or later; v2.6.1 is recommended**. Two things changed in
-v2.5.0 for this sample:
+**On AKS the Wiz component fails today.** The Wiz credentials are
+environment-secret references inside the Helm values. The caas-k8s agent, which
+installs the chart, must resolve them, and on AKS no released version does: it
+reads the Live System's environment name from the wrong field. The cluster is
+created first, and is billed; then `wiz-integration` fails with:
 
-1. **Secrets in Helm values are resolved, on AKS from Key Vault.** Any value of
+```text
+resolving helmValues: helmValues references environment secrets, but the live system names no environment to read them from
+```
+
+If you see this error, destroy the Live System. The sample needs a caas-k8s
+release with the fix.
+
+The sample also relies on what v2.5.0 and v2.6.1 changed. On AKS, those changes
+are not enough on their own. Two things changed in v2.5.0:
+
+1. **Secrets in Helm values are resolved.** Any value of
    `helmValues`, at any depth and inside lists, may be
    `{"$envSecret": "<shortName>"}`; the agent replaces it before the chart is
    installed or upgraded. Every short name must be listed in
    `environmentSecretShortNames` (`infra.ts` lists exactly the four), or the
-   agent refuses it before it reads or installs anything. On AKS the agent
-   reads each secret from the management environment's Key Vault
+   agent refuses it before it reads or installs anything. On AKS the agent is
+   meant to read each secret from the management environment's Key Vault
    (`AZURE_KEY_VAULT_URL`), where the Azure agent stores it as `secret-<id>`,
-   with its own managed identity.
+   with its own managed identity; today it fails with the error above before it
+   gets there.
 2. **No upgrade on every pass.** The agent used to decide an upgrade from a hash
    of the rendered chart, and the admission controller generates its webhook
    certificate at render time, so every pass upgraded the release, rerunning
@@ -170,22 +184,26 @@ literal text (`map[$envSecret:wiz-client-id]`) in the API token and registry
 secrets: the connector-creation job fails and the sensor cannot pull its image.
 Destroy the Live System if that happens.
 
-On the first deploy the agent waits, and does not fail, while an environment
-secret does not exist yet or while its Key Vault grant is not in place; the
-component stays in progress and names the secret.
+Once the agent can read the secrets on AKS, it is meant to wait on the first
+deploy, not fail, while an environment secret does not exist yet or while its
+Key Vault grant is not in place; the component stays in progress and names the
+secret.
 
 ## Prerequisites
+
+Meeting these does not make a deploy work on AKS today: see
+[Before you deploy](#before-you-deploy).
 
 1. The repository setup in the [root README](../../README.md).
 2. A Fractal Cloud **environment** `testenvironment1`, owned by the
    organization in `infra.ts`, connected to an Azure subscription, with the
    Azure agent v8.49.0 or later (the version SDK 3.2.1 declares for the AKS
    offer) and the caas-k8s agent (for the Helm install).
-3. The environment's caas-k8s agent on v2.6.1, or at least v2.5.0 (see
-   [Before you deploy](#before-you-deploy)), configured with
-   `AZURE_KEY_VAULT_URL`, the Key Vault of the management environment. If
-   `VAULT_ADDR` (HashiCorp Vault) is also set, the agent uses Vault and ignores
-   the Key Vault.
+3. The environment's caas-k8s agent on a release that fixes the error in
+   [Before you deploy](#before-you-deploy) (none is available yet), configured
+   with `AZURE_KEY_VAULT_URL`, the Key Vault of the management environment.
+   Environment secrets are read from this Key Vault; HashiCorp Vault
+   (`VAULT_ADDR`) cannot serve them.
 4. The four environment secrets above, created on the environment.
 5. The caas-k8s agent's managed identity holding *Key Vault Secrets User* on
    each of the four secrets in the Key Vault. The Azure agent grants it, once
@@ -213,11 +231,12 @@ npx --no-install fractal-sdk validate samples/aks-wiz-compliant/infra.ts --offli
 npx --no-install fractal-sdk plan     samples/aks-wiz-compliant/infra.ts
 ```
 
-`deploy` and `destroy` work the same way as for every sample, once the
-prerequisites above are in place.
+`deploy` and `destroy` are run the same way as for every sample, but do not
+`deploy` this one on AKS until the environment's caas-k8s agent has the fix
+(see [Before you deploy](#before-you-deploy)).
 
 ## Updating Wiz
 
 Change `WIZ_CHART.version` in `infra.ts` (published versions:
 `https://charts.wiz.io/index.yaml`), check that `WIZ_VALUES` still matches the
-chart's values, and deploy.
+chart's values, and, once the agent has the fix, deploy.

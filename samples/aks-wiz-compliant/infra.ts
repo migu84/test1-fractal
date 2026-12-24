@@ -6,13 +6,14 @@
 //   npx --no-install fractal-sdk validate samples/aks-wiz-compliant/infra.ts --offline
 //   npx --no-install fractal-sdk plan     samples/aks-wiz-compliant/infra.ts
 //
+// DOES NOT WORK ON AKS YET: do not deploy. A deploy creates the (billed)
+// cluster and then fails on the Wiz component. It needs a caas-k8s agent release
+// with the fix; see "Before you deploy" in the sample's README.
+//
 // The Wiz credentials travel as environment-secret references inside the Helm
-// values. The caas-k8s agent resolves them before it installs the chart, at any
-// depth of the values and inside lists, and on AKS it reads them from its Key
-// Vault. That needs caas-k8s agent v2.5.0 or later (v2.6.1 recommended): an
-// older agent installs Wiz with the references as literal text, after it has
-// created the (billed) cluster. Check the agent version and the other
-// prerequisites in "Before you deploy" in the sample's README first.
+// values. The caas-k8s agent must resolve them before it installs the chart, at
+// any depth of the values and inside lists, reading them on AKS from its Key
+// Vault. No released agent does that on AKS today.
 //
 // AKS only: the cluster's locked tier, node pool and Entra profile are AKS
 // parameters, so the `aks` component takes the Aks offer and no other.
@@ -237,7 +238,7 @@ const fractal = createFractal({
           helmVersion: WIZ_CHART.version,
           helmValues: WIZ_VALUES,
           // The environment secrets the component may read: exactly the ones
-          // its values reference. The caas-k8s agent (v2.5.0 or later) refuses,
+          // its values reference. From v2.5.0 the caas-k8s agent refuses,
           // before it installs anything, a reference whose short name is not in
           // this list.
           environmentSecretShortNames: Object.values(WIZ_SECRETS),
